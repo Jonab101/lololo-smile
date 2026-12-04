@@ -1,4 +1,41 @@
 
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getFirestore
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAE45pPxu6g2wdv5loPKeReTyn5amOyAY8",
+  authDomain: "iawbeg.firebaseapp.com",
+  projectId: "iawbeg",
+  storageBucket: "iawbeg.firebasestorage.app",
+  messagingSenderId: "20944573985",
+  appId: "1:20944573985:web:bae17ff67abe6281d17560"
+};
+
+const app = initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+
+export const db = getFirestore(app);
+
+export const authReady = setPersistence(
+  auth,
+  browserLocalPersistence
+);
+
+export default app;
+
+
+
+
 export const CLOUDINARY_CONFIG = {
   cloudName: "kjdnenpl",
   apiKey: "446362738427721",
