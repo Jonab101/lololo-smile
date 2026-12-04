@@ -1,0 +1,493 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#123d32">
+
+  <title>IAWBEG | Private Control Software</title>
+
+  <link rel="stylesheet" href="control.css">
+  <script src="control.js" defer></script>
+</head>
+
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">IA</div>
+      <div>
+        <strong>IAWBEG</strong>
+        <small>Private Control Software</small>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <span class="connection-status" id="connectionStatus">
+        Connecting...
+      </span>
+      <button id="logoutButton" class="logout-button" hidden>
+        Sign Out
+      </button>
+    </div>
+  </header>
+
+  <main class="software-layout">
+
+    <aside class="sidebar">
+      <div class="sidebar-heading">CONTROL PANEL</div>
+
+      <button class="nav-button active" data-page="overview">
+        <span>⌂</span> Overview
+      </button>
+
+      <button class="nav-button" data-page="beneficiaries">
+        <span>♙</span> Beneficiaries
+      </button>
+
+      <button class="nav-button" data-page="add">
+        <span>＋</span> Add Beneficiary
+      </button>
+
+      <button class="nav-button" data-page="payments">
+        <span>₤</span> Payment Records
+      </button>
+
+      <button class="nav-button" data-page="stories">
+        <span>✦</span> Encouragement Stories
+      </button>
+
+      <button class="nav-button" data-page="ids">
+        <span>▣</span> ID Management
+      </button>
+
+      <button class="nav-button" data-page="settings">
+        <span>⚙</span> Settings
+      </button>
+
+      <div class="sidebar-footer">
+        IAWBEG Private Software
+        <small>Authorised access only</small>
+      </div>
+    </aside>
+
+    <section class="main-content">
+
+      <!-- OVERVIEW -->
+      <section class="page active" id="page-overview">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">CONTROL CENTRE</span>
+            <h1>Overview</h1>
+            <p>Manage beneficiary information and published updates.</p>
+          </div>
+
+          <button class="primary-button" data-open-page="add">
+            + Add Beneficiary
+          </button>
+        </div>
+
+        <div class="statistics-grid">
+
+          <article class="stat-card">
+            <span>Total Beneficiaries</span>
+            <strong id="totalBeneficiaries">0</strong>
+          </article>
+
+          <article class="stat-card">
+            <span>Published Records</span>
+            <strong id="publishedRecords">0</strong>
+          </article>
+
+          <article class="stat-card">
+            <span>Payment Records</span>
+            <strong id="paymentRecords">0</strong>
+          </article>
+
+          <article class="stat-card">
+            <span>Pending Publication</span>
+            <strong id="pendingRecords">0</strong>
+          </article>
+
+        </div>
+
+        <div class="content-card">
+          <div class="card-heading">
+            <div>
+              <h2>Recent Beneficiaries</h2>
+              <p>Recently added beneficiary records.</p>
+            </div>
+
+            <button class="secondary-button" data-open-page="beneficiaries">
+              View All
+            </button>
+          </div>
+
+          <div id="recentBeneficiaries" class="empty-state">
+            No beneficiary records available yet.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- BENEFICIARIES -->
+      <section class="page" id="page-beneficiaries">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">RECORD MANAGEMENT</span>
+            <h1>Beneficiaries</h1>
+            <p>View and manage beneficiary information.</p>
+          </div>
+
+          <button class="primary-button" data-open-page="add">
+            + Add New
+          </button>
+        </div>
+
+        <div class="content-card">
+          <input
+            type="search"
+            id="beneficiarySearch"
+            placeholder="Search by name or programme ID..."
+          >
+
+          <div id="beneficiaryList" class="record-list">
+            <div class="empty-state">
+              Beneficiary records will appear here.
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ADD BENEFICIARY -->
+      <section class="page" id="page-add">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">NEW RECORD</span>
+            <h1>Add Beneficiary</h1>
+            <p>Enter the beneficiary's information carefully.</p>
+          </div>
+        </div>
+
+        <form id="beneficiaryForm" class="content-card">
+
+          <h2>Personal Information</h2>
+
+          <div class="form-grid">
+
+            <div class="form-group full-width">
+              <label for="photo">Beneficiary Photograph</label>
+              <input
+                type="file"
+                id="photo"
+                accept="image/jpeg,image/png,image/webp"
+              >
+              <div class="photo-preview" id="photoPreview">
+                Photo preview
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fullName">Full Name *</label>
+              <input id="fullName" required maxlength="120"
+                placeholder="Enter full name">
+            </div>
+
+            <div class="form-group">
+              <label for="country">Country *</label>
+              <select id="country" required>
+                <option value="">Select country</option>
+                <option value="Indonesia">Indonesia</option>
+                <option value="Malaysia">Malaysia</option>
+                <option value="Philippines">Philippines</option>
+                <option value="Thailand">Thailand</option>
+                <option value="Vietnam">Vietnam</option>
+                <option value="Singapore">Singapore</option>
+                <option value="Japan">Japan</option>
+                <option value="South Korea">South Korea</option>
+                <option value="India">India</option>
+                <option value="Bangladesh">Bangladesh</option>
+                <option value="Pakistan">Pakistan</option>
+                <option value="Nepal">Nepal</option>
+                <option value="Sri Lanka">Sri Lanka</option>
+                <option value="Cambodia">Cambodia</option>
+                <option value="Laos">Laos</option>
+                <option value="Myanmar">Myanmar</option>
+                <option value="Brunei">Brunei</option>
+                <option value="Timor-Leste">Timor-Leste</option>
+                <option value="China">China</option>
+                <option value="Mongolia">Mongolia</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="sex">Sex</label>
+              <select id="sex">
+                <option value="">Select</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="nationality">Nationality</label>
+              <input id="nationality" maxlength="80">
+            </div>
+
+            <div class="form-group">
+              <label for="maritalStatus">Marital Status</label>
+              <select id="maritalStatus">
+                <option value="">Select</option>
+                <option value="Widowed">Widowed</option>
+                <option value="Divorced">Divorced</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="children">Number of Children</label>
+              <input type="number" id="children" min="0" max="30">
+            </div>
+
+          </div>
+
+          <hr>
+
+          <h2>Programme Information</h2>
+
+          <div class="form-grid">
+
+            <div class="form-group">
+              <label for="programmeId">Programme ID</label>
+              <input id="programmeId" readonly
+                placeholder="Generated when saved">
+            </div>
+
+            <div class="form-group">
+              <label for="issueDate">Issue Date</label>
+              <input type="date" id="issueDate">
+            </div>
+
+            <div class="form-group full-width">
+              <label for="businessPlan">Business Description</label>
+              <textarea id="businessPlan" rows="4"
+                maxlength="3000"
+                placeholder="Describe her business proposal..."></textarea>
+            </div>
+
+          </div>
+
+          <hr>
+
+          <h2>Payment Information</h2>
+
+          <p class="section-description">
+            Record payments only after they have genuinely been
+            received and verified.
+          </p>
+
+          <div class="form-grid">
+
+            <div class="form-group">
+              <label for="amountGBP">Amount Received (GBP)</label>
+              <input
+                type="number"
+                id="amountGBP"
+                min="0"
+                step="0.01"
+                placeholder="8000"
+              >
+            </div>
+
+            <div class="form-group">
+              <label for="paymentDate">Payment Date</label>
+              <input type="date" id="paymentDate">
+            </div>
+
+            <div class="form-group">
+              <label for="paymentStatus">Payment Status</label>
+              <select id="paymentStatus">
+                <option value="not-paid">Not Paid</option>
+                <option value="pending-verification">Pending Verification</option>
+                <option value="received">Received and Verified</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="paymentEvidence">Payment Evidence</label>
+              <input
+                type="file"
+                id="paymentEvidence"
+                accept="image/jpeg,image/png,application/pdf"
+              >
+            </div>
+
+            <div class="form-group full-width">
+              <label>Automatic Local Currency Conversion</label>
+
+              <div class="conversion-preview">
+                <span id="currencyLabel">
+                  Select a country first
+                </span>
+
+                <strong id="convertedAmount">—</strong>
+
+                <small id="exchangeRate">
+                  Exchange rate will appear here.
+                </small>
+              </div>
+            </div>
+
+          </div>
+
+          <hr>
+
+          <h2>Beneficiary's Words of Encouragement</h2>
+
+          <div class="form-group">
+            <label for="encouragement">Testimonial / Message</label>
+            <textarea
+              id="encouragement"
+              rows="5"
+              maxlength="2000"
+              placeholder="Enter her actual words, with her consent..."
+            ></textarea>
+          </div>
+
+          <label class="consent-check">
+            <input type="checkbox" id="publicationConsent">
+            <span>
+              I have obtained the beneficiary's permission to
+              publish the selected personal information, photograph
+              and testimonial.
+            </span>
+          </label>
+
+          <div class="form-actions">
+            <button type="reset" class="secondary-button">
+              Clear Form
+            </button>
+
+            <button type="submit" class="primary-button">
+              Save Beneficiary
+            </button>
+          </div>
+
+        </form>
+
+      </section>
+
+      <!-- PAYMENT RECORDS -->
+      <section class="page" id="page-payments">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">FINANCIAL RECORDS</span>
+            <h1>Payment Records</h1>
+            <p>Manage verified beneficiary payment records.</p>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div id="paymentList" class="empty-state">
+            Payment records will appear here.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- STORIES -->
+      <section class="page" id="page-stories">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">PUBLIC TESTIMONIALS</span>
+            <h1>Encouragement Stories</h1>
+            <p>Manage approved beneficiary messages.</p>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div id="storyList" class="empty-state">
+            Published stories will appear here.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ID MANAGEMENT -->
+      <section class="page" id="page-ids">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">IDENTIFICATION</span>
+            <h1>ID Management</h1>
+            <p>Manage organisation-issued programme IDs.</p>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div id="idList" class="empty-state">
+            Programme IDs will appear here.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="page" id="page-settings">
+
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">SOFTWARE CONFIGURATION</span>
+            <h1>Settings</h1>
+            <p>Configure your public publishing preferences.</p>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <h2>Public Verification Message</h2>
+
+          <div class="form-group">
+            <label for="verificationMessage">
+              Message displayed on verification pages
+            </label>
+
+            <textarea id="verificationMessage" rows="5"
+              placeholder="Enter an official verification message..."></textarea>
+          </div>
+
+          <button class="primary-button" id="saveVerificationMessage">
+            Save Message
+          </button>
+
+          <hr>
+
+          <h2>Publishing Information</h2>
+
+          <p>
+            Public information will be displayed only after an
+            authorised publication action. Private applicant
+            information and payment evidence must remain protected.
+          </p>
+
+          <div id="firebaseSettingsStatus">
+            Firebase connection will be configured in a later step.
+          </div>
+        </div>
+
+      </section>
+
+    </section>
+
+  </main>
+
+  <div id="notification" class="notification" role="status"></div>
+
+</body>
+</html>
