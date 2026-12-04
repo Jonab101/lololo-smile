@@ -37,7 +37,7 @@ import {
 // ---------------- FIREBASE CONFIGURATION ---------------------
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAE45pPxu6g2wdv5loPKeReTyn5amOYAY8",
+  apiKey: "AIzaSyAE45Ppxu6g2wdv5loPKeReTyn5amOyAY8",
   authDomain: "iawbeg.firebaseapp.com",
   projectId: "iawbeg",
   storageBucket: "iawbeg.firebasestorage.app",
