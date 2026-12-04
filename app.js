@@ -1,3 +1,4 @@
+
 // ============================================================
 // IAWBEG ADMINISTRATION SOFTWARE
 // Firebase + Authentication + Firestore + Cloudinary
@@ -14,7 +15,6 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
-  getIdToken,
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword
@@ -26,13 +26,9 @@ import {
   doc,
   addDoc,
   getDoc,
-  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
-  query,
-  where,
-  orderBy,
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
@@ -41,7 +37,7 @@ import {
 // ---------------- FIREBASE CONFIGURATION ---------------------
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAE45pPxu6g2wdv5loPKeReTyn5amOyAY8",
+  apiKey: "AIzaSyAE45pPxu6g2wdv5loPKeReTyn5amOYAY8",
   authDomain: "iawbeg.firebaseapp.com",
   projectId: "iawbeg",
   storageBucket: "iawbeg.firebasestorage.app",
@@ -60,8 +56,7 @@ const authReady = setPersistence(auth, browserLocalPersistence);
 
 const CLOUDINARY_CONFIG = {
   cloudName: "kjdnenpl",
-  apiKey: "446362738427721",
-  uploadPreset: "ml_default"
+  uploadPreset: "iawbeg_unsigned"
 };
 
 
@@ -102,11 +97,8 @@ function notify(message, type = "success") {
     element.textContent = message;
     element.className = "software-notification show";
 
-    if (type === "error") {
-      element.style.background = "#b52d2d";
-    } else {
-      element.style.background = "#173d2d";
-    }
+    element.style.background =
+      type === "error" ? "#b52d2d" : "#173d2d";
 
     setTimeout(() => {
       element.classList.remove("show");
@@ -123,9 +115,7 @@ function setMessage(id, message, type = "") {
   element.textContent = message;
   element.className = "form-message";
 
-  if (type) {
-    element.classList.add(type);
-  }
+  if (type) element.classList.add(type);
 }
 
 function value(id) {
@@ -190,6 +180,8 @@ function getBeneficiary(id) {
 }
 
 function getByProgrammeId(programmeId) {
+  if (!programmeId) return undefined;
+
   return beneficiaries.find(
     item => item.programmeId?.toLowerCase() === programmeId.toLowerCase()
   );
@@ -207,6 +199,8 @@ function requireLogin() {
 
 
 // ---------------- CLOUDINARY UPLOAD -------------------------
+// Unsigned uploads: no signing endpoint or API secret required.
+// The upload preset must be configured as UNSIGNED in Cloudinary.
 
 async function uploadCloudinaryImage(file, folder) {
   requireLogin();
@@ -221,35 +215,21 @@ async function uploadCloudinaryImage(file, folder) {
     throw new Error("Image must not exceed 8MB.");
   }
 
-  const token = await getIdToken(auth.currentUser);
+  const allowedFolders = [
+    "iawbeg/beneficiaries",
+    "iawbeg/stories",
+    "iawbeg/homepage"
+  ];
 
-  const signatureResponse = await fetch(
-    "/api/cloudinary-signature",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify({ folder })
-    }
-  );
-
-  if (!signatureResponse.ok) {
-    throw new Error(
-      "Cloudinary signing endpoint is unavailable or rejected the request."
-    );
+  if (!allowedFolders.includes(folder)) {
+    throw new Error("Invalid upload folder.");
   }
-
-  const signature = await signatureResponse.json();
 
   const formData = new FormData();
 
   formData.append("file", file);
-  formData.append("api_key", CLOUDINARY_CONFIG.apiKey);
-  formData.append("timestamp", signature.timestamp);
-  formData.append("signature", signature.signature);
-  formData.append("folder", signature.folder);
+  formData.append("upload_preset", CLOUDINARY_CONFIG.uploadPreset);
+  formData.append("folder", folder);
 
   const response = await fetch(
     `https://api.cloudinary.com/v1_1/${CLOUDINARY_CONFIG.cloudName}/image/upload`,
@@ -259,11 +239,23 @@ async function uploadCloudinaryImage(file, folder) {
     }
   );
 
-  if (!response.ok) {
-    throw new Error("Cloudinary image upload failed.");
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("Cloudinary returned an unreadable response.");
   }
 
-  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(
+      result.error?.message || "Cloudinary image upload failed."
+    );
+  }
+
+  if (!result.secure_url) {
+    throw new Error("Cloudinary did not return an image URL.");
+  }
 
   return {
     imageUrl: result.secure_url,
@@ -329,10 +321,12 @@ async function updateApplicantConversion() {
 
     setValue("grantCurrency", "GBP");
     setValue("localCurrency", currency);
+
     setValue(
       "localGrantAmount",
       formatMoney(conversion.localAmount, currency)
     );
+
     setValue("grantExchangeRate", conversion.exchangeRate);
     setValue("grantConversionDate", conversion.conversionDate);
   } catch (error) {
@@ -351,10 +345,12 @@ async function updatePaymentConversion() {
     const conversion = await convertGBP(amount, currency);
 
     setValue("targetCurrency", currency);
+
     setValue(
       "convertedAmount",
       formatMoney(conversion.localAmount, currency)
     );
+
     setValue("exchangeRateValue", conversion.exchangeRate);
     setValue("conversionDate", conversion.conversionDate);
   } catch (error) {
@@ -371,8 +367,10 @@ $("loginForm")?.addEventListener("submit", async event => {
   const button = $("loginButton");
 
   try {
-    button.disabled = true;
-    button.textContent = "Signing in...";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Signing in...";
+    }
 
     await authReady;
 
@@ -383,14 +381,12 @@ $("loginForm")?.addEventListener("submit", async event => {
     );
 
   } catch (error) {
-    setMessage(
-      "loginError",
-      error.message,
-      "error"
-    );
+    setMessage("loginError", error.message, "error");
   } finally {
-    button.disabled = false;
-    button.textContent = "Sign In";
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Sign In";
+    }
   }
 });
 
@@ -519,47 +515,65 @@ function renderDashboard() {
     item => item.published === true
   );
 
-  setValue("totalBeneficiaries", beneficiaries.length);
-  setValue("publishedBeneficiaries", published.length);
-  setValue("totalProgrammeIds", beneficiaries.filter(item => item.programmeId).length);
-  setValue("verifiedPayments", confirmed.length);
-  setValue("publishedStories", publishedStories.length);
-  setValue(
-    "pendingPublication",
-    approved.filter(item => !published.some(post => post.beneficiaryId === item.id)).length
-  );
+  const pending = approved.filter(
+    item => !published.some(post => post.beneficiaryId === item.id)
+  ).length;
 
-  if ($("totalBeneficiaries")) $("totalBeneficiaries").textContent = beneficiaries.length;
-  if ($("publishedBeneficiaries")) $("publishedBeneficiaries").textContent = published.length;
-  if ($("totalProgrammeIds")) $("totalProgrammeIds").textContent = beneficiaries.filter(item => item.programmeId).length;
-  if ($("verifiedPayments")) $("verifiedPayments").textContent = confirmed.length;
-  if ($("publishedStories")) $("publishedStories").textContent = publishedStories.length;
+  const totalIds = beneficiaries.filter(item => item.programmeId).length;
+
+  if ($("totalBeneficiaries")) {
+    $("totalBeneficiaries").textContent = beneficiaries.length;
+  }
+
+  if ($("publishedBeneficiaries")) {
+    $("publishedBeneficiaries").textContent = published.length;
+  }
+
+  if ($("totalProgrammeIds")) {
+    $("totalProgrammeIds").textContent = totalIds;
+  }
+
+  if ($("verifiedPayments")) {
+    $("verifiedPayments").textContent = confirmed.length;
+  }
+
+  if ($("publishedStories")) {
+    $("publishedStories").textContent = publishedStories.length;
+  }
+
   if ($("pendingPublication")) {
-    $("pendingPublication").textContent =
-      approved.filter(item => !published.some(post => post.beneficiaryId === item.id)).length;
+    $("pendingPublication").textContent = pending;
   }
 
   const recentApplicants = [...beneficiaries]
-    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
+    .sort((a, b) =>
+      (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+    )
     .slice(0, 5);
 
-  $("recentBeneficiaries").innerHTML = recentApplicants.map(item => `
-    <div class="data-item">
-      <h4>${escapeHTML(item.fullName)}</h4>
-      <p>${escapeHTML(item.programmeId || "ID not generated")} · ${escapeHTML(item.country || "")}</p>
-    </div>
-  `).join("");
+  if ($("recentBeneficiaries")) {
+    $("recentBeneficiaries").innerHTML = recentApplicants.map(item => `
+      <div class="data-item">
+        <h4>${escapeHTML(item.fullName)}</h4>
+        <p>${escapeHTML(item.programmeId || "ID not generated")} · ${escapeHTML(item.country || "")}</p>
+      </div>
+    `).join("");
+  }
 
   const recentPayments = [...payments]
-    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
+    .sort((a, b) =>
+      (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+    )
     .slice(0, 5);
 
-  $("recentPayments").innerHTML = recentPayments.map(item => `
-    <div class="data-item">
-      <h4>${escapeHTML(item.beneficiaryName || "Applicant")}</h4>
-      <p>${formatMoney(item.amountGBP, "GBP")} · ${escapeHTML(item.paymentStatus || "")}</p>
-    </div>
-  `).join("");
+  if ($("recentPayments")) {
+    $("recentPayments").innerHTML = recentPayments.map(item => `
+      <div class="data-item">
+        <h4>${escapeHTML(item.beneficiaryName || "Applicant")}</h4>
+        <p>${formatMoney(item.amountGBP, "GBP")} · ${escapeHTML(item.paymentStatus || "")}</p>
+      </div>
+    `).join("");
+  }
 }
 
 
@@ -571,8 +585,11 @@ $("beneficiaryPhoto")?.addEventListener("change", event => {
   if (!file) return;
 
   const preview = $("photoPreview");
-  preview.src = URL.createObjectURL(file);
-  preview.hidden = false;
+
+  if (preview) {
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+  }
 });
 
 $("country")?.addEventListener("change", updateApplicantConversion);
@@ -586,12 +603,13 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
   try {
     requireLogin();
 
-    button.disabled = true;
-    button.textContent = "Saving applicant...";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Saving applicant...";
+    }
 
     const editingId = value("editingBeneficiaryId");
-
-    let existing = editingId ? getBeneficiary(editingId) : null;
+    const existing = editingId ? getBeneficiary(editingId) : null;
 
     const country = value("country");
     const grantAmount = Number(value("grantAmountGBP") || 0);
@@ -690,8 +708,10 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
     setMessage("beneficiaryFormMessage", error.message, "error");
     notify(error.message, "error");
   } finally {
-    button.disabled = false;
-    button.textContent = "Save Applicant Record";
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Save Applicant Record";
+    }
   }
 });
 
@@ -733,6 +753,8 @@ function renderBeneficiaries() {
     return matchesSearch && matchesCountry && matchesStatus;
   });
 
+  if (!$("beneficiaryList")) return;
+
   $("beneficiaryList").innerHTML = filtered.map(item => `
     <div class="beneficiary-item">
       <h4>${escapeHTML(item.fullName)}</h4>
@@ -752,15 +774,17 @@ function renderBeneficiaries() {
   });
 
 $("beneficiaryList")?.addEventListener("click", async event => {
-  const editId = event.target.dataset.editBeneficiary;
-  const deleteId = event.target.dataset.deleteBeneficiary;
+  const target = event.target.closest("button");
+  if (!target) return;
+
+  const editId = target.dataset.editBeneficiary;
+  const deleteId = target.dataset.deleteBeneficiary;
 
   if (editId) {
     const item = getBeneficiary(editId);
     if (!item) return;
 
     populateBeneficiaryForm(item);
-
     document.querySelector('[data-page="register"]')?.click();
   }
 
@@ -855,24 +879,31 @@ $("idBeneficiarySelect")?.addEventListener("change", event => {
 async function displayIdCard(item) {
   if (!item) return;
 
-  $("idCardName").textContent = item.fullName || "";
-  $("idCardProgrammeId").textContent = item.programmeId || "Not generated";
-  $("idCardCountry").textContent = item.country || "";
-  $("idCardNationality").textContent = item.nationality || "";
-  $("idCardSex").textContent = item.sex || "";
-  $("idCardMembership").textContent = item.membershipStatus || "";
-  $("idCardMaritalStatus").textContent = item.maritalStatus || "";
-  $("idCardChildren").textContent = item.children ?? "";
-  $("idCardIssueDate").textContent = item.issueDate || "";
-  $("idCardVerificationStatus").textContent = item.grantStatus || "APPROVED";
+  const fields = {
+    idCardName: item.fullName || "",
+    idCardProgrammeId: item.programmeId || "Not generated",
+    idCardCountry: item.country || "",
+    idCardNationality: item.nationality || "",
+    idCardSex: item.sex || "",
+    idCardMembership: item.membershipStatus || "",
+    idCardMaritalStatus: item.maritalStatus || "",
+    idCardChildren: item.children ?? "",
+    idCardIssueDate: item.issueDate || "",
+    idCardVerificationStatus: item.grantStatus || "APPROVED",
+    barcodeProgrammeId: item.programmeId || ""
+  };
 
-  if (item.photo) {
-    $("idCardPhoto").src = item.photo;
-  } else {
-    $("idCardPhoto").removeAttribute("src");
+  Object.entries(fields).forEach(([id, text]) => {
+    if ($(id)) $(id).textContent = text;
+  });
+
+  if ($("idCardPhoto")) {
+    if (item.photo) {
+      $("idCardPhoto").src = item.photo;
+    } else {
+      $("idCardPhoto").removeAttribute("src");
+    }
   }
-
-  $("barcodeProgrammeId").textContent = item.programmeId || "";
 
   await renderIdCode(item);
 }
@@ -892,18 +923,22 @@ async function renderIdCode(item) {
       "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm"
     );
 
-    $("idCardQRCode").innerHTML = "";
+    if ($("idCardQRCode")) {
+      $("idCardQRCode").innerHTML = "";
 
-    const canvas = document.createElement("canvas");
+      const canvas = document.createElement("canvas");
 
-    await QRCode.toCanvas(canvas, verificationUrl, {
-      width: 100,
-      margin: 1
-    });
+      await QRCode.toCanvas(canvas, verificationUrl, {
+        width: 100,
+        margin: 1
+      });
 
-    $("idCardQRCode").appendChild(canvas);
-  } catch (error) {
-    $("idCardQRCode").textContent = "QR generation unavailable";
+      $("idCardQRCode").appendChild(canvas);
+    }
+  } catch {
+    if ($("idCardQRCode")) {
+      $("idCardQRCode").textContent = "QR generation unavailable";
+    }
   }
 
   try {
@@ -913,18 +948,22 @@ async function renderIdCode(item) {
 
     const JsBarcode = module.default || module;
 
-    JsBarcode(
-      "#idCardBarcode",
-      item.programmeId || "IAWBEG",
-      {
-        format: "CODE128",
-        width: 1.4,
-        height: 35,
-        displayValue: false
-      }
-    );
-  } catch (error) {
-    $("idCardBarcode").innerHTML = "";
+    if ($("idCardBarcode")) {
+      JsBarcode(
+        "#idCardBarcode",
+        item.programmeId || "IAWBEG",
+        {
+          format: "CODE128",
+          width: 1.4,
+          height: 35,
+          displayValue: false
+        }
+      );
+    }
+  } catch {
+    if ($("idCardBarcode")) {
+      $("idCardBarcode").innerHTML = "";
+    }
   }
 }
 
@@ -942,7 +981,6 @@ $("generateProgrammeId")?.addEventListener("click", async () => {
 
     const programmeId = item.programmeId || makeProgrammeId();
     const verificationToken = item.verificationToken || makeToken();
-
     const issueDate = item.issueDate || today();
 
     await updateDoc(
@@ -964,9 +1002,6 @@ $("generateProgrammeId")?.addEventListener("click", async () => {
       issueDate,
       grantStatus: "APPROVED"
     };
-
-    // Create a limited public verification profile.
-    // Private information is not copied into this document.
 
     await setDoc(
       doc(db, "publicProfiles", verificationToken),
@@ -1019,6 +1054,8 @@ function renderIdManagement() {
     item.programmeId?.toLowerCase().includes(search)
   );
 
+  if (!$("idManagementList")) return;
+
   $("idManagementList").innerHTML = filtered.map(item => `
     <div class="data-item">
       <h4>${escapeHTML(item.fullName)}</h4>
@@ -1032,7 +1069,9 @@ function renderIdManagement() {
 $("idSearch")?.addEventListener("input", renderIdManagement);
 
 $("idManagementList")?.addEventListener("click", event => {
-  const id = event.target.dataset.viewId;
+  const target = event.target.closest("button");
+  const id = target?.dataset.viewId;
+
   if (!id) return;
 
   const item = getBeneficiary(id);
@@ -1053,6 +1092,10 @@ $("printIdCard")?.addEventListener("click", () => {
 
 $("downloadIdCard")?.addEventListener("click", async () => {
   try {
+    if (!selectedBeneficiary) {
+      throw new Error("Select an applicant first.");
+    }
+
     const module = await import(
       "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/+esm"
     );
@@ -1060,6 +1103,8 @@ $("downloadIdCard")?.addEventListener("click", async () => {
     const html2canvas = module.default;
 
     for (const id of ["idCardFront", "idCardBack"]) {
+      if (!$(id)) continue;
+
       const canvas = await html2canvas($(id), {
         scale: 2,
         useCORS: true,
@@ -1067,12 +1112,15 @@ $("downloadIdCard")?.addEventListener("click", async () => {
       });
 
       const link = document.createElement("a");
-      link.download = `${selectedBeneficiary?.programmeId || "IAWBEG"}-${id}.png`;
+
+      link.download =
+        `${selectedBeneficiary.programmeId || "IAWBEG"}-${id}.png`;
+
       link.href = canvas.toDataURL("image/png");
       link.click();
     }
   } catch (error) {
-    notify("Could not download ID card. Try printing instead.", "error");
+    notify(error.message || "Could not download ID card.", "error");
   }
 });
 
@@ -1153,10 +1201,6 @@ $("paymentForm")?.addEventListener("submit", async event => {
       getCurrency(beneficiary.country)
     );
 
-    // Payment receipts are deliberately not uploaded here.
-    // A secure private document-storage service is required
-    // before financial evidence can safely be stored.
-
     if ($("paymentEvidence")?.files?.length) {
       throw new Error(
         "Payment receipt upload requires private document storage. The receipt has not been uploaded."
@@ -1194,7 +1238,11 @@ $("paymentForm")?.addEventListener("submit", async event => {
 
     $("paymentForm").reset();
 
-    setMessage("paymentFormMessage", "Payment saved successfully.", "success");
+    setMessage(
+      "paymentFormMessage",
+      "Payment saved successfully.",
+      "success"
+    );
 
   } catch (error) {
     setMessage("paymentFormMessage", error.message, "error");
@@ -1203,6 +1251,8 @@ $("paymentForm")?.addEventListener("submit", async event => {
 });
 
 function renderPayments() {
+  if (!$("paymentList")) return;
+
   $("paymentList").innerHTML = payments.map(item => `
     <div class="payment-item">
       <h4>${escapeHTML(item.beneficiaryName || "Applicant")}</h4>
@@ -1219,7 +1269,9 @@ function renderPayments() {
 }
 
 $("paymentList")?.addEventListener("click", async event => {
-  const id = event.target.dataset.deletePayment;
+  const target = event.target.closest("button");
+  const id = target?.dataset.deletePayment;
+
   if (!id) return;
 
   if (!confirm("Delete this payment record?")) return;
@@ -1289,6 +1341,8 @@ $("storyForm")?.addEventListener("submit", async event => {
 });
 
 function renderStories() {
+  if (!$("storyList")) return;
+
   $("storyList").innerHTML = stories.map(item => `
     <div class="story-item">
       <h4>${escapeHTML(item.title)}</h4>
@@ -1304,8 +1358,11 @@ function renderStories() {
 }
 
 $("storyList")?.addEventListener("click", async event => {
-  const publishId = event.target.dataset.publishStory;
-  const deleteId = event.target.dataset.deleteStory;
+  const target = event.target.closest("button");
+  if (!target) return;
+
+  const publishId = target.dataset.publishStory;
+  const deleteId = target.dataset.deleteStory;
 
   try {
     if (publishId) {
@@ -1389,21 +1446,26 @@ $("findHomepageBeneficiary")?.addEventListener("click", () => {
   setValue("homepageCountry", item.country);
   setValue("homepageState", item.stateProvince);
   setValue("homepageGrantGBP", formatMoney(item.grantAmountGBP, "GBP"));
+
   setValue(
     "homepageLocalGrant",
     formatMoney(item.localGrantAmount, item.localCurrency || "GBP")
   );
 
-  $("homepageApplicantName").textContent = item.fullName;
-  $("homepageApplicantCountry").textContent = item.country;
-  $("homepageApplicantState").textContent = item.stateProvince;
-  $("homepageApplicantProgrammeId").textContent = item.programmeId;
-  $("homepageApplicantGrantAmount").textContent =
-    formatMoney(item.grantAmountGBP, "GBP");
+  const previewFields = {
+    homepageApplicantName: item.fullName,
+    homepageApplicantCountry: item.country,
+    homepageApplicantState: item.stateProvince,
+    homepageApplicantProgrammeId: item.programmeId,
+    homepageApplicantGrantAmount: formatMoney(item.grantAmountGBP, "GBP"),
+    homepageApplicantStatus: item.grantStatus
+  };
 
-  $("homepageApplicantStatus").textContent = item.grantStatus;
+  Object.entries(previewFields).forEach(([id, text]) => {
+    if ($(id)) $(id).textContent = text || "";
+  });
 
-  if (item.photo) {
+  if (item.photo && $("homepageApplicantPhoto")) {
     $("homepageApplicantPhoto").src = item.photo;
   }
 
@@ -1471,17 +1533,13 @@ $("homepageForm")?.addEventListener("submit", async event => {
       publishedBy: auth.currentUser.uid
     };
 
-    if (existing) {
-      await setDoc(doc(db, "publicStories", postId), {
+    await setDoc(
+      doc(db, "publicStories", postId),
+      {
         ...post,
-        createdAt: existing.createdAt || serverTimestamp()
-      });
-    } else {
-      await setDoc(doc(db, "publicStories", postId), {
-        ...post,
-        createdAt: serverTimestamp()
-      });
-    }
+        createdAt: existing?.createdAt || serverTimestamp()
+      }
+    );
 
     notify("Applicant announcement published to the homepage.");
 
@@ -1527,6 +1585,8 @@ function renderHomepagePublications() {
     item => item.published === true && item.beneficiaryId
   );
 
+  if (!$("homepagePublicationList")) return;
+
   $("homepagePublicationList").innerHTML = published.map(item => `
     <div class="publication-item">
       <h4>${escapeHTML(item.fullName || "")}</h4>
@@ -1541,7 +1601,9 @@ function renderHomepagePublications() {
 }
 
 $("homepagePublicationList")?.addEventListener("click", async event => {
-  const id = event.target.dataset.removePublication;
+  const target = event.target.closest("button");
+  const id = target?.dataset.removePublication;
+
   if (!id) return;
 
   try {
@@ -1565,6 +1627,7 @@ $("verificationBeneficiary")?.addEventListener("change", () => {
 
   setValue("verificationMembershipStatus", item.membershipStatus);
   setValue("verificationGrantStatus", item.grantStatus);
+
   setValue(
     "verificationMessage",
     item.verificationMessage || "This programme ID has been approved."
