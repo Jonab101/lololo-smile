@@ -1,4 +1,59 @@
 
+
+// ==========================================
+// IAWBEG FIREBASE CONNECTION
+// ==========================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  collection,
+  doc,
+  addDoc,
+  getDoc,
+  getDocs,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAE45pPxu6g2wdv5loPKeReTyn5amOyAY8",
+  authDomain: "iawbeg.firebaseapp.com",
+  projectId: "iawbeg",
+  storageBucket: "iawbeg.firebasestorage.app",
+  messagingSenderId: "20944573985",
+  appId: "1:20944573985:web:bae17ff67abe6281d17560"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+
+const firebaseReady = setPersistence(
+  auth,
+  browserLocalPersistence
+);
+
+console.log("IAWBEG Firebase initialized successfully.");
+
+
+
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 
 import {
