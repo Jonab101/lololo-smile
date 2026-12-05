@@ -3,6 +3,7 @@
    IAWBEG ADMINISTRATION SYSTEM
    Firebase Authentication + Firestore + Cloudinary
    Applicants + Payments + Stories + Homepage + ID Verification
+   Updated: Official Verification URL + Public Verification Sync
    ============================================================ */
 
 // ------------------------------------------------------------
@@ -66,6 +67,12 @@ const db = getFirestore(app);
 
 const ADMIN_EMAIL = "oniovosajonathan9@gmail.com";
 
+// Official published website verification address.
+// Do not replace this with the Vercel preview/deployment URL.
+
+const OFFICIAL_VERIFICATION_BASE_URL =
+  "https://asian-grant.vercel.app/verification.html";
+
 const CLOUDINARY_CONFIG = {
   cloudName: "dwjydbflp",
   uploadPreset: "Grant_yes"
@@ -77,14 +84,15 @@ const COLLECTIONS = {
   beneficiaries: "beneficiaries",
   programmes: "programmes",
   stories: "publicStories",
-  settings: "settings"
+  settings: "settings",
+  publicVerifications: "publicVerifications"
 };
 
 const DEFAULT_SETTINGS = {
   organisationName: "IAWBEG",
   programmePrefix: "IAWBEG",
-  programmeWebsite: "",
-  verificationBaseUrl: "",
+  programmeWebsite: "https://asian-grant.vercel.app",
+  verificationBaseUrl: OFFICIAL_VERIFICATION_BASE_URL,
   idCardValidity: "One Year",
   idCardFooter: "Official Programme Identification",
   defaultVerificationMessage:
@@ -467,6 +475,7 @@ function startListeners() {
 
       renderStories();
       renderDashboard();
+      renderHomepagePublications();
     },
     error => notify("Stories could not be loaded.")
   );
@@ -633,6 +642,12 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
         applicantData
       );
 
+      // Publish the public-safe verification record.
+      await syncPublicVerification({
+        ...applicantData,
+        id: created.id
+      });
+
       // Create a payment record only when a grant amount is entered.
       if (grantGBP > 0) {
         await addDoc(collection(db, COLLECTIONS.payments), {
@@ -651,12 +666,22 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
         });
       }
 
-      notify("Applicant registered successfully.");
+      notify("Applicant registered and verification record processed.");
 
     } else {
       await updateDoc(
         doc(db, COLLECTIONS.applicants, editingId),
         applicantData
+      );
+
+      // Update public record and remove an old ID if it changed.
+      await syncPublicVerification(
+        {
+          ...existing,
+          ...applicantData,
+          id: editingId
+        },
+        existing.programmeId
       );
 
       notify("Applicant record updated successfully.");
@@ -671,11 +696,11 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
     );
 
   } catch (error) {
-    console.error(error);
+    console.error("Applicant save/public verification error:", error);
 
     showMessage(
       "beneficiaryFormMessage",
-      error.message || "Unable to save applicant.",
+      error.message || "Unable to save applicant or publish verification record.",
       "error"
     );
 
@@ -762,10 +787,18 @@ $("beneficiaryList")?.addEventListener("click", async event => {
 
   if (deleteId && confirm("Delete this applicant record?")) {
     try {
+      const applicant = getApplicant(deleteId);
+
+      if (applicant?.programmeId) {
+        await removePublicVerification(applicant.programmeId);
+      }
+
       await deleteDoc(doc(db, COLLECTIONS.applicants, deleteId));
-      notify("Applicant deleted.");
+      notify("Applicant and associated public verification record deleted.");
+
     } catch (error) {
-      notify("Unable to delete applicant.");
+      console.error(error);
+      notify("Unable to delete applicant or public verification record.");
     }
   }
 });
@@ -1147,6 +1180,16 @@ $("generateProgrammeId")?.addEventListener("click", async () => {
     const programmeId = applicant.programmeId ||
       generateProgrammeNumber(currentSettings.programmePrefix);
 
+    const updatedApplicant = {
+      ...applicant,
+      programmeId,
+      status: "APPROVED",
+      grantStatus: "APPROVED",
+      approved: true,
+      membershipStatus: "Active",
+      issueDate: applicant.issueDate || today()
+    };
+
     await updateDoc(
       doc(db, COLLECTIONS.applicants, applicant.id),
       {
@@ -1155,20 +1198,23 @@ $("generateProgrammeId")?.addEventListener("click", async () => {
         grantStatus: "APPROVED",
         approved: true,
         membershipStatus: "Active",
-        issueDate: applicant.issueDate || today()
+        issueDate: updatedApplicant.issueDate
       }
     );
 
-    currentApplicant = {
-      ...applicant,
-      programmeId
-    };
+    await syncPublicVerification(
+      updatedApplicant,
+      applicant.programmeId
+    );
+
+    currentApplicant = updatedApplicant;
 
     displayIdCard(currentApplicant);
-    notify("Programme ID generated successfully.");
+    notify("Programme ID generated and verification record processed.");
 
   } catch (error) {
-    notify("Unable to generate programme ID.");
+    console.error(error);
+    notify(error.message || "Unable to generate programme ID.");
   }
 });
 
@@ -1203,12 +1249,93 @@ function displayIdCard(item) {
   loadBarcode(item.programmeId);
 }
 
+// Always use the official published verification website.
 function buildVerificationUrl(item) {
-  const base = currentSettings.verificationBaseUrl ||
-    `${window.location.origin}/verification.html`;
+  const programmeId = item?.programmeId || "";
 
-  return `${base}?id=${encodeURIComponent(item.programmeId || "")}`;
+  return `${OFFICIAL_VERIFICATION_BASE_URL}?id=${encodeURIComponent(programmeId)}`;
 }
+
+// ------------------------------------------------------------
+// 16A. PUBLIC VERIFICATION RECORD MANAGEMENT
+// ------------------------------------------------------------
+
+// This collection contains only information intended for public
+// verification. Never copy private applicant details into it.
+
+async function removePublicVerification(programmeId) {
+  if (!programmeId) return;
+
+  await deleteDoc(
+    doc(db, COLLECTIONS.publicVerifications, programmeId)
+  );
+}
+
+async function syncPublicVerification(applicant, previousProgrammeId = "") {
+  if (!applicant) return;
+
+  const programmeId = applicant.programmeId || "";
+
+  // Remove the old public record if the Programme ID has changed.
+  if (
+    previousProgrammeId &&
+    previousProgrammeId !== programmeId
+  ) {
+    await removePublicVerification(previousProgrammeId);
+  }
+
+  // Public verification requires the applicant's consent.
+  if (applicant.publicationConsent !== true) {
+    if (programmeId) {
+      await removePublicVerification(programmeId);
+    }
+
+    return;
+  }
+
+  // Only approved applicants can have a publicly verifiable record.
+  const isApproved =
+    applicant.approved === true &&
+    String(applicant.status || "").toUpperCase() === "APPROVED" &&
+    String(applicant.grantStatus || "").toUpperCase() === "APPROVED";
+
+  if (!programmeId || !isApproved) {
+    if (programmeId) {
+      await removePublicVerification(programmeId);
+    }
+
+    return;
+  }
+
+  const publicRecord = {
+    programmeId,
+    beneficiaryName: applicant.fullName || "",
+    photo: applicant.photo || "",
+    country: applicant.country || "",
+    stateProvince: applicant.stateProvince || "",
+    issueDate: applicant.issueDate || "",
+    grantAmountGBP: Number(applicant.grantAmountGBP) || 0,
+    localGrantAmount: Number(applicant.localGrantAmount) || 0,
+    localCurrency: applicant.localCurrency || "GBP",
+    status: "APPROVED",
+    grantStatus: "APPROVED",
+    approved: true,
+    verificationMessage:
+      applicant.verificationSettings?.message ||
+      currentSettings.defaultVerificationMessage,
+    publiclyVerifiable: true,
+    updatedAt: serverTimestamp()
+  };
+
+  await setDoc(
+    doc(db, COLLECTIONS.publicVerifications, programmeId),
+    publicRecord
+  );
+}
+
+// ------------------------------------------------------------
+// QR CODE AND BARCODE HELPERS
+// ------------------------------------------------------------
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -1218,6 +1345,7 @@ function loadScript(src) {
 
     if (existing) {
       if (existing.dataset.loaded === "true") return resolve();
+
       existing.addEventListener("load", resolve, { once: true });
       existing.addEventListener("error", reject, { once: true });
       return;
@@ -1400,23 +1528,40 @@ $("reissueIdCard")?.addEventListener("click", async () => {
 
   if (!confirm("Reissue this applicant's programme ID?")) return;
 
+  const oldProgrammeId = currentApplicant.programmeId;
+
   const newId = generateProgrammeNumber(
     currentSettings.programmePrefix
   );
 
   try {
+    const updatedApplicant = {
+      ...currentApplicant,
+      programmeId: newId,
+      issueDate: today()
+    };
+
     await updateDoc(
       doc(db, COLLECTIONS.applicants, currentApplicant.id),
       {
         programmeId: newId,
-        issueDate: today()
+        issueDate: updatedApplicant.issueDate
       }
     );
 
-    notify("New programme ID issued.");
+    await syncPublicVerification(
+      updatedApplicant,
+      oldProgrammeId
+    );
+
+    currentApplicant = updatedApplicant;
+    displayIdCard(updatedApplicant);
+
+    notify("New programme ID issued and verification record updated.");
 
   } catch (error) {
-    notify("Unable to reissue ID.");
+    console.error(error);
+    notify(error.message || "Unable to reissue ID.");
   }
 });
 
@@ -1650,30 +1795,37 @@ $("saveVerification")?.addEventListener("click", async () => {
   }
 
   try {
+    const verificationSettings = {
+      message: value("verificationMessage"),
+      paymentDisplay: value("verificationPaymentDisplay"),
+      storyDisplay: value("verificationStoryDisplay"),
+      updatedAt: new Date().toISOString()
+    };
+
     await updateDoc(
       doc(db, COLLECTIONS.applicants, applicant.id),
-      {
-        verificationSettings: {
-          message: value("verificationMessage"),
-          paymentDisplay: value("verificationPaymentDisplay"),
-          storyDisplay: value("verificationStoryDisplay"),
-          updatedAt: new Date().toISOString()
-        }
-      }
+      { verificationSettings }
     );
+
+    // Update the public verification message as well.
+    await syncPublicVerification({
+      ...applicant,
+      verificationSettings
+    });
 
     showMessage(
       "verificationFormMessage",
-      "Verification settings saved.",
+      "Verification settings and public verification record saved.",
       "success"
     );
 
   } catch (error) {
+    console.error(error);
     showMessage("verificationFormMessage", error.message, "error");
   }
 });
 
-$("publishVerification")?.addEventListener("click", () => {
+$("publishVerification")?.addEventListener("click", async () => {
   const applicant = getApplicant(value("verificationBeneficiary"));
 
   if (!applicant) {
@@ -1681,9 +1833,21 @@ $("publishVerification")?.addEventListener("click", () => {
     return;
   }
 
-  setValue("verificationUrl", buildVerificationUrl(applicant));
+  try {
+    setValue("verificationUrl", buildVerificationUrl(applicant));
 
-  notify("Verification link generated.");
+    await syncPublicVerification(applicant);
+
+    notify(
+      applicant.publicationConsent === true
+        ? "Official verification link generated and public record processed."
+        : "Link generated, but public record was not created because publication consent is not granted."
+    );
+
+  } catch (error) {
+    console.error(error);
+    notify(error.message || "Unable to publish verification record.");
+  }
 });
 
 $("copyVerificationUrl")?.addEventListener("click", async () => {
@@ -1720,10 +1884,20 @@ async function loadSettings() {
       currentSettings = { ...DEFAULT_SETTINGS };
     }
 
+    // Always override any old/incorrect saved verification URL.
+    currentSettings.verificationBaseUrl =
+      OFFICIAL_VERIFICATION_BASE_URL;
+
+    currentSettings.programmeWebsite =
+      "https://asian-grant.vercel.app";
+
     fillSettingsForms();
 
   } catch (error) {
     console.error("Settings error:", error);
+
+    currentSettings = { ...DEFAULT_SETTINGS };
+    fillSettingsForms();
   }
 }
 
@@ -1731,7 +1905,10 @@ function fillSettingsForms() {
   setValue("organisationName", currentSettings.organisationName);
   setValue("programmePrefix", currentSettings.programmePrefix);
   setValue("programmeWebsite", currentSettings.programmeWebsite);
-  setValue("verificationBaseUrl", currentSettings.verificationBaseUrl);
+  setValue(
+    "verificationBaseUrl",
+    OFFICIAL_VERIFICATION_BASE_URL
+  );
   setValue("idCardValidity", currentSettings.idCardValidity);
   setValue("idCardFooter", currentSettings.idCardFooter);
   setValue(
@@ -1747,8 +1924,8 @@ $("programmeSettingsForm")?.addEventListener("submit", async event => {
     const data = {
       organisationName: value("organisationName"),
       programmePrefix: value("programmePrefix"),
-      programmeWebsite: value("programmeWebsite"),
-      verificationBaseUrl: value("verificationBaseUrl"),
+      programmeWebsite: "https://asian-grant.vercel.app",
+      verificationBaseUrl: OFFICIAL_VERIFICATION_BASE_URL,
       updatedAt: serverTimestamp()
     };
 
@@ -1759,6 +1936,11 @@ $("programmeSettingsForm")?.addEventListener("submit", async event => {
     );
 
     currentSettings = { ...currentSettings, ...data };
+
+    setValue(
+      "verificationBaseUrl",
+      OFFICIAL_VERIFICATION_BASE_URL
+    );
 
     notify("Organisation settings saved.");
 
