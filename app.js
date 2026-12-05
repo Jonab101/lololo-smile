@@ -4,6 +4,7 @@
    Firebase Authentication + Firestore + Cloudinary
    Applicants + Payments + Stories + Homepage + ID Verification
    Updated: Official Verification URL + Public Verification Sync
+   Updated: Firestore Diagnostic Error Reporting
    ============================================================ */
 
 // ------------------------------------------------------------
@@ -66,9 +67,6 @@ const db = getFirestore(app);
 // ------------------------------------------------------------
 
 const ADMIN_EMAIL = "oniovosajonathan9@gmail.com";
-
-// Official published website verification address.
-// Do not replace this with the Vercel preview/deployment URL.
 
 const OFFICIAL_VERIFICATION_BASE_URL =
   "https://asian-grant.vercel.app/verification.html";
@@ -431,12 +429,21 @@ function stopListeners() {
   unsubscribeStories = null;
 }
 
+// Diagnostic version:
+// Shows the actual Firebase error code and message.
+
 function startListeners() {
   stopListeners();
 
   unsubscribeApplicants = onSnapshot(
     collection(db, COLLECTIONS.applicants),
     snapshot => {
+      console.info(
+        "APPLICANTS LOADED:",
+        snapshot.size,
+        "records"
+      );
+
       applicants = snapshot.docs.map(item => ({
         id: item.id,
         ...item.data()
@@ -448,12 +455,25 @@ function startListeners() {
       renderIdManagement();
       renderHomepagePublications();
     },
-    error => notify("Applicant records could not be loaded.")
+    error => {
+      console.error("APPLICANTS FIRESTORE ERROR:", error);
+
+      notify(
+        "Applicants error: " +
+        (error.code || error.message)
+      );
+    }
   );
 
   unsubscribePayments = onSnapshot(
     collection(db, COLLECTIONS.payments),
     snapshot => {
+      console.info(
+        "PAYMENTS LOADED:",
+        snapshot.size,
+        "records"
+      );
+
       payments = snapshot.docs.map(item => ({
         id: item.id,
         ...item.data()
@@ -462,12 +482,25 @@ function startListeners() {
       renderPayments();
       renderDashboard();
     },
-    error => notify("Payment records could not be loaded.")
+    error => {
+      console.error("PAYMENTS FIRESTORE ERROR:", error);
+
+      notify(
+        "Payments error: " +
+        (error.code || error.message)
+      );
+    }
   );
 
   unsubscribeStories = onSnapshot(
     collection(db, COLLECTIONS.stories),
     snapshot => {
+      console.info(
+        "STORIES LOADED:",
+        snapshot.size,
+        "records"
+      );
+
       stories = snapshot.docs.map(item => ({
         id: item.id,
         ...item.data()
@@ -477,7 +510,14 @@ function startListeners() {
       renderDashboard();
       renderHomepagePublications();
     },
-    error => notify("Stories could not be loaded.")
+    error => {
+      console.error("STORIES FIRESTORE ERROR:", error);
+
+      notify(
+        "Stories error: " +
+        (error.code || error.message)
+      );
+    }
   );
 }
 
@@ -642,13 +682,11 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
         applicantData
       );
 
-      // Publish the public-safe verification record.
       await syncPublicVerification({
         ...applicantData,
         id: created.id
       });
 
-      // Create a payment record only when a grant amount is entered.
       if (grantGBP > 0) {
         await addDoc(collection(db, COLLECTIONS.payments), {
           beneficiaryId: created.id,
@@ -674,7 +712,6 @@ $("beneficiaryForm")?.addEventListener("submit", async event => {
         applicantData
       );
 
-      // Update public record and remove an old ID if it changed.
       await syncPublicVerification(
         {
           ...existing,
@@ -1249,7 +1286,6 @@ function displayIdCard(item) {
   loadBarcode(item.programmeId);
 }
 
-// Always use the official published verification website.
 function buildVerificationUrl(item) {
   const programmeId = item?.programmeId || "";
 
@@ -1259,9 +1295,6 @@ function buildVerificationUrl(item) {
 // ------------------------------------------------------------
 // 16A. PUBLIC VERIFICATION RECORD MANAGEMENT
 // ------------------------------------------------------------
-
-// This collection contains only information intended for public
-// verification. Never copy private applicant details into it.
 
 async function removePublicVerification(programmeId) {
   if (!programmeId) return;
@@ -1276,7 +1309,6 @@ async function syncPublicVerification(applicant, previousProgrammeId = "") {
 
   const programmeId = applicant.programmeId || "";
 
-  // Remove the old public record if the Programme ID has changed.
   if (
     previousProgrammeId &&
     previousProgrammeId !== programmeId
@@ -1284,7 +1316,6 @@ async function syncPublicVerification(applicant, previousProgrammeId = "") {
     await removePublicVerification(previousProgrammeId);
   }
 
-  // Public verification requires the applicant's consent.
   if (applicant.publicationConsent !== true) {
     if (programmeId) {
       await removePublicVerification(programmeId);
@@ -1293,7 +1324,6 @@ async function syncPublicVerification(applicant, previousProgrammeId = "") {
     return;
   }
 
-  // Only approved applicants can have a publicly verifiable record.
   const isApproved =
     applicant.approved === true &&
     String(applicant.status || "").toUpperCase() === "APPROVED" &&
@@ -1807,7 +1837,6 @@ $("saveVerification")?.addEventListener("click", async () => {
       { verificationSettings }
     );
 
-    // Update the public verification message as well.
     await syncPublicVerification({
       ...applicant,
       verificationSettings
@@ -1884,7 +1913,6 @@ async function loadSettings() {
       currentSettings = { ...DEFAULT_SETTINGS };
     }
 
-    // Always override any old/incorrect saved verification URL.
     currentSettings.verificationBaseUrl =
       OFFICIAL_VERIFICATION_BASE_URL;
 
